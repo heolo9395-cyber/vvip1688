@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>前台 - 钱包绑定 · 极速投注结算 · 跨设备同步</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      max-width: 920px;
+      margin: 24px auto;
+      padding: 0 16px 48px;
+      background: #f4f6f9;
+      color: #1e293b;
+      line-height: 1.5;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #0f172a;
+      color: #fff;
+      padding: 18px 20px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+    }
+    .header h1 { margin: 0; font-size: 20px; }
+    .header .meta { font-size: 13px; color: #cbd5e1; }
+    .balance-box {
+      background: #1e293b;
+      padding: 10px 16px;
+      border-radius: 8px;
+      text-align: right;
+    }
+    .balance-box .label { font-size: 12px; color: #94a3b8; }
+    .balance-box .val { font-size: 22px; font-weight: 700; color: #38bdf8; }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      border: 1px solid #e2e8f0;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+    input, select, textarea {
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+      color: #0f172a;
+    }
+    input, select { flex: 1; min-width: 150px; }
+    textarea { width: 100%; min-height: 68px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    button {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.green { background: #16a34a; }
+    button.green:hover:not(:disabled) { background: #15803d; }
+    button.gray { background: #475569; }
+    button.gray:hover:not(:disabled) { background: #334155; }
+    .list {
+      max-height: 220px;
+      overflow-y: auto;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .item {
+      padding: 7px 0;
+      border-bottom: 1px dashed #e2e8f0;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .item:last-child { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .badge.won { background: #dcfce7; color: #15803d; }
+    .badge.lost { background: #fee2e2; color: #b91c1c; }
+    .status-pill { font-size: 12px; color: #64748b; }
+    .toast {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      z-index: 9999;
+      display: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    }
+    a.link-btn {
+      color: #2563eb;
+      font-size: 13px;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    a.link-btn:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="header">
+    <div>
+      <h1>极速钱包绑定与投注前台</h1>
+      <div class="meta">
+        同步通道 Key：<strong id="syncKeyDisplay">-</strong> ·
+        云端状态：<span id="cloudStatusText">初始化中...</span>
+      </div>
+    </div>
+    <div class="balance-box">
+      <div class="label">可用余额</div>
+      <div class="val" id="balanceDisplay">0.00</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>
+      <span>1. 提交钱包绑定（秒响应 · 后台异步同步 · TG 即时播报）</span>
+      <a class="link-btn" href="./admin.html">前往管理后台 →</a>
+    </h2>
+    <div class="row">
+      <input id="walletAddrInput" placeholder="输入钱包地址（支持 EVM 0x... / TRON T... / SOL 等）" />
+      <input id="walletUserInput" placeholder="用户标识/备注（可选）" style="max-width: 220px;" />
+      <button id="bindSubmitBtn" onclick="onBindSubmit()">立即提交绑定</button>
+    </div>
+    <div id="bindListEl" class="list">暂无绑定记录</div>
+  </div>
+
+  <div class="card">
+    <h2>2. 快速投注与即时结算（下单即刻结算、秒派彩）</h2>
+    <div class="row">
+      <input id="betRoundInput" value="FAST-01" placeholder="期号/盘口" style="max-width: 140px;" />
+      <select id="betPickSelect">
+        <option value="大">买 大</option>
+        <option value="小">买 小</option>
+        <option value="单">买 单</option>
+        <option value="双">买 双</option>
+      </select>
+      <input id="betAmountInput" type="number" value="100" min="1" step="1" placeholder="投注金额" />
+      <input id="betOddsInput" type="number" value="1.95" min="1.01" step="0.05" placeholder="赔率" style="max-width: 110px;" />
+      <button id="betSubmitBtn" class="green" onclick="onBetSubmit()">立即投注并结算</button>
+      <button class="gray" onclick="onSettlePending()">一键结算待结</button>
+    </div>
+    <div id="betListEl" class="list">暂无投注记录</div>
+  </div>
+
+  <div class="card">
+    <h2>3. 跨设备同步（Supabase + 离线同步码/链接双保险）</h2>
+    <div class="row">
+      <input id="syncKeyInput" placeholder="输入跨设备同步 Key（如 user_001）" />
+      <button onclick="onApplySyncKey()">切换并同步</button>
+      <button class="gray" onclick="onManualCloudSync()">立即拉取/推送云端</button>
+    </div>
+    <div class="row">
+      <button class="gray" onclick="onExportCode()">导出同步码</button>
+      <button class="gray" onclick="onImportCode()">导入同步码</button>
+      <button class="gray" onclick="onCopySyncUrl()">复制跨设备链接</button>
+    </div>
+    <textarea id="syncCodeBox" placeholder="跨设备同步码或带 #sync= 的分享链接会显示在这里"></textarea>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const SUPABASE_URL = 'https://ltlvczcxrilxdewokyco.supabase.co';
+      const SUPABASE_KEY = 'sb_publishable_FxecMZMpbjqfy6pUkh3a4A_GjjME73F';
+      const TABLE_NAME = 'lottery_state';
+      const STORAGE_KEY = 'INDEX_SMOOTH_STATE_V1';
+      const SYNC_KEY_STORAGE = 'INDEX_CROSS_DEVICE_SYNC_KEY_V1';
+      const CHANNEL_NAME = 'INDEX_SMOOTH_CHANNEL_V1';
+
+      let syncKey = loadSyncKey();
+      let isBindingBusy = false;
+      let isBettingBusy = false;
+      let pushDebounceTimer = null;
+      let realtimeChannel = null;
+
+      const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+      let sbClient = null;
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        try {
+          sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        } catch (err) {
+          console.warn('[Supabase Init Warn]', err);
+        }
+      }
+
+      function loadSyncKey() {
+        try {
+          const fromUrl = new URLSearchParams(window.location.search).get('sync_key');
+          if (fromUrl && fromUrl.trim()) {
+            localStorage.setItem(SYNC_KEY_STORAGE, fromUrl.trim());
+            return fromUrl.trim();
+          }
+          return localStorage.getItem(SYNC_KEY_STORAGE) || 'default_room_01';
+        } catch (_) {
+          return 'default_room_01';
+        }
+      }
+
+      function createDefaultState() {
+        return {
+          balance: 10000,
+          walletBindings: [],
+          bets: [],
+          tgConfig: {
+            botToken: '',
+            chatId: '',
+          },
+          updatedAt: new Date().toISOString(),
+        };
+      }
+
+      let state = loadLocalState();
+
+      function loadLocalState() {
+        const fallback = createDefaultState();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          return {
+            ...fallback,
+            ...parsed,
+            walletBindings: Array.isArray(parsed.walletBindings) ? parsed.walletBindings : [],
+            bets: Array.isArray(parsed.bets) ? parsed.bets : [],
+            tgConfig: {
+              ...fallback.tgConfig,
+              ...(parsed.tgConfig || {}),
+            },
+          };
+        } catch (_) {
+          return fallback;
+        }
+      }
+
+      function persistLocalAndNotify(opts = { pushCloud: true, broadcast: true }) {
+        state.updatedAt = new Date().toISOString();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.warn('[LocalStorage Warn]', err);
+        }
+
+        renderUI();
+
+        if (opts.broadcast !== false && bc) {
+          try {
+            bc.postMessage({ type: 'STATE_SYNC', syncKey, payload: state });
+          } catch (_) {}
+        }
+
+        if (opts.pushCloud !== false) {
+          scheduleCloudPush();
+        }
+      }
+
+      // 同浏览器多标签页秒同步
+      if (bc) {
+        bc.onmessage = (ev) => {
+          if (ev && ev.data && ev.data.type === 'STATE_SYNC' && ev.data.payload) {
+            mergeRemoteOrPeerState(ev.data.payload);
+          }
+        };
+      }
+
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === STORAGE_KEY && ev.newValue) {
+          try {
+            mergeRemoteOrPeerState(JSON.parse(ev.newValue));
+          } catch (_) {}
+        }
+      });
+
+      function mergeRemoteOrPeerState(incoming) {
+        if (!incoming || typeof incoming !== 'object') return;
+        const incTime = Date.parse(incoming.updatedAt || 0) || 0;
+        const curTime = Date.parse(state.updatedAt || 0) || 0;
+        if (incTime < curTime) return;
+
+        state = {
+          ...state,
+          balance: typeof incoming.balance === 'number' ? incoming.balance : state.balance,
+          walletBindings: mergeByIdDesc(state.walletBindings, incoming.walletBindings || []),
+          bets: mergeByIdDesc(state.bets, incoming.bets || []),
+          tgConfig: {
+            ...state.tgConfig,
+            ...(incoming.tgConfig || {}),
+          },
+          updatedAt: incoming.updatedAt || new Date().toISOString(),
+        };
+
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (_) {}
+
+        renderUI();
+      }
+
+      function mergeByIdDesc(arrA, arrB) {
+        const map = new Map();
+        for (const item of arrA) {
+          if (item && item.id) map.set(item.id, item);
+        }
+        for (const item of arrB) {
+          if (!item || !item.id) continue;
+          const prev = map.get(item.id);
+          if (!prev) {
+            map.set(item.id, item);
+          } else {
+            // 优先保留已结算状态与较新时间
+            const prevSettled = prev.status === 'settled';
+            const nextSettled = item.status === 'settled';
+            if (nextSettled && !prevSettled) {
+              map.set(item.id, item);
+            } else {
+              const t1 = Date.parse(prev.updatedAt || prev.settledAt || prev.createdAt || 0) || 0;
+              const t2 = Date.parse(item.updatedAt || item.settledAt || item.createdAt || 0) || 0;
+              map.set(item.id, t2 >= t1 ? { ...prev, ...item } : prev);
+            }
+          }
+        }
+        return Array.from(map.values()).sort(
+          (a, b) => (Date.parse(b.createdAt || 0) || 0) - (Date.parse(a.createdAt || 0) || 0)
+        );
+      }
+
+      // Supabase 异步读写（非阻塞主路径，表未建好时优雅降级）
+      function setCloudStatus(text) {
+        const el = document.getElementById('cloudStatusText');
+        if (el) el.textContent = text;
+      }
+
+      function scheduleCloudPush() {
+        if (!sbClient) return;
+        clearTimeout(pushDebounceTimer);
+        pushDebounceTimer = setTimeout(async () => {
+          try {
+            const payloadRow = {
+              id: syncKey,
+              state: {
+                balance: state.balance,
+                walletBindings: state.walletBindings.slice(0, 100),
+                bets: state.bets.slice(0, 200),
+                tgConfig: state.tgConfig,
+                updatedAt: state.updatedAt,
+              },
+              updated_at: state.updatedAt,
+            };
+            const { error } = await sbClient
+              .from(TABLE_NAME)
+              .upsert(payloadRow, { onConflict: 'id' });
+            if (error) {
+              setCloudStatus('本地已存 · 云端待建表/授权');
+            } else {
+              setCloudStatus('Supabase 已同步');
+            }
+          } catch (_) {
+            setCloudStatus('本地已存 · 离线/待同步');
+          }
+        }, 200);
+      }
+
+      async function pullFromCloud() {
+        if (!sbClient) {
+          setCloudStatus('本地模式');
+          return;
+        }
+        try {
+          const { data, error } = await sbClient
+            .from(TABLE_NAME)
+            .select('*')
+            .eq('id', syncKey)
+            .maybeSingle();
+
+          if (error) {
+            setCloudStatus('本地已存 · 尚未创建 lottery_state 表');
+            return;
+          }
+
+          if (data && data.state) {
+            mergeRemoteOrPeerState({
+              ...data.state,
+              updatedAt: data.updated_at || (data.state && data.state.updatedAt) || new Date().toISOString(),
+            });
+            setCloudStatus('Supabase 在线同步中');
+          } else {
+            setCloudStatus('Supabase 就绪（首条写入中）');
+            scheduleCloudPush();
+          }
+        } catch (_) {
+          setCloudStatus('本地模式（网络不可达时自动降级）');
+        }
+      }
+
+      function subscribeRealtime() {
+        if (!sbClient) return;
+        if (realtimeChannel && typeof sbClient.removeChannel === 'function') {
+          sbClient.removeChannel(realtimeChannel);
+          realtimeChannel = null;
+        }
+        try {
+          realtimeChannel = sbClient
+            .channel('public:' + TABLE_NAME + ':' + syncKey)
+            .on(
+              'postgres_changes',
+              {
+                event: '*',
+                schema: 'public',
+                table: TABLE_NAME,
+                filter: 'id=eq.' + syncKey,
+              },
+              (payload) => {
+                const row = payload && payload.new;
+                if (row && row.state) {
+                  mergeRemoteOrPeerState({
+                    ...row.state,
+                    updatedAt: row.updated_at || row.state.updatedAt || new Date().toISOString(),
+                  });
+                  setCloudStatus('Supabase 实时推送已同步');
+                }
+              }
+            )
+            .subscribe();
+        } catch (_) {}
+      }
+
+      // 钱包绑定：立即落本地 + 异步云端 + 即时 TG 播报
+      function isValidAddress(addr) {
+        const t = (addr || '').trim();
+        return /^0x[a-fA-F0-9]{40}$/.test(t) || /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(t) || t.length >= 20;
+      }
+
+      function detectChain(addr) {
+        if (/^0x[a-fA-F0-9]{40}$/.test(addr)) return 'EVM';
+        if (/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(addr)) return 'TRON';
+        return 'CHAIN';
+      }
+
+      window.onBindSubmit = function () {
+        if (isBindingBusy) return;
+        const inputEl = document.getElementById('walletAddrInput');
+        const userEl = document.getElementById('walletUserInput');
+        const btnEl = document.getElementById('bindSubmitBtn');
+        const addr = (inputEl.value || '').trim();
+        const userNote = (userEl.value || '').trim();
+
+        if (!isValidAddress(addr)) {
+          showToast('请输入有效的钱包地址');
+          return;
+        }
+
+        isBindingBusy = true;
+        if (btnEl) btnEl.disabled = true;
+
+        const nowIso = new Date().toISOString();
+        const item = {
+          id: 'bind_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          address: addr,
+          chain: detectChain(addr),
+          userNote,
+          status: 'pending',
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        // 1. 立即更新本地并清空输入，做到零等待丝滑感
+        state.walletBindings.unshift(item);
+        inputEl.value = '';
+        persistLocalAndNotify({ pushCloud: true, broadcast: true });
+        showToast('钱包地址已秒速绑定提交');
+
+        // 2. 非阻塞触发 TG 播报
+        sendTgFast(
+          [
+            '🔔 钱包绑定提交通知',
+            `• 地址：${item.address}`,
+            `• 网络：${item.chain}`,
+            item.userNote ? `• 备注：${item.userNote}` : null,
+            `• 频道：${syncKey}`,
+            `• 时间：${new Date(nowIso).toLocaleString()}`,
+          ]
+            .filter(Boolean)
+            .join('
+')
+        );
+
+        setTimeout(() => {
+          isBindingBusy = false;
+          if (btnEl) btnEl.disabled = false;
+        }, 120);
+      };
+
+      // 投注与即时结算：下单扣款 -> 立即结算派彩 -> 刷新界面与播报
+      window.onBetSubmit = function () {
+        if (isBettingBusy) return;
+        const round = (document.getElementById('betRoundInput').value || 'FAST').trim();
+        const pick = (document.getElementById('betPickSelect').value || '大').trim();
+        const amount = Number(document.getElementById('betAmountInput').value);
+        const odds = Number(document.getElementById('betOddsInput').value);
+        const btnEl = document.getElementById('betSubmitBtn');
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+          showToast('请输入大于 0 的投注金额');
+          return;
+        }
+        const validOdds = Number.isFinite(odds) && odds > 1 ? odds : 1.95;
+        const curBal = Number(state.balance) || 0;
+        if (curBal < amount) {
+          showToast('余额不足');
+          return;
+        }
+
+        isBettingBusy = true;
+        if (btnEl) btnEl.disabled = true;
+
+        try {
+          const nowIso = new Date().toISOString();
+          const betId = 'bet_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+
+          // 扣本金
+          let nextBal = Number((curBal - amount).toFixed(2));
+
+          // 秒级开奖判定
+          const won = computeFastWin(betId, pick, amount);
+          const payout = won ? Number((amount * validOdds).toFixed(2)) : 0;
+          if (payout > 0) {
+            nextBal = Number((nextBal + payout).toFixed(2));
+          }
+
+          state.balance = nextBal;
+
+          const betRecord = {
+            id: betId,
+            round,
+            pick,
+            amount: Number(amount.toFixed(2)),
+            odds: validOdds,
+            status: 'settled',
+            won,
+            payout,
+            drawSummary: won ? `命中「${pick}」` : `未中「${pick}」`,
+            createdAt: nowIso,
+            settledAt: nowIso,
+            updatedAt: nowIso,
+          };
+
+          state.bets.unshift(betRecord);
+          persistLocalAndNotify({ pushCloud: true, broadcast: true });
+
+          showToast(
+            won
+              ? `投注已即时结算：中奖 +${payout.toFixed(2)}（余额 ${nextBal.toFixed(2)}）`
+              : `投注已即时结算：未中奖（余额 ${nextBal.toFixed(2)}）`
+          );
+
+          sendTgFast(
+            [
+              '🎲 投注即时结算播报',
+              `• 期号：${round} | 选项：${pick}`,
+              `• 金额：${betRecord.amount.toFixed(2)} @ ${validOdds}`,
+              `• 结果：${won ? `中奖 +${payout.toFixed(2)}` : '未中奖'}`,
+              `• 当前余额：${nextBal.toFixed(2)}`,
+              `• 时间：${new Date(nowIso).toLocaleString()}`,
+            ].join('
+')
+          );
+        } finally {
+          isBettingBusy = false;
+          if (btnEl) btnEl.disabled = false;
+        }
+      };
+
+      window.onSettlePending = function () {
+        let count = 0;
+        const nowIso = new Date().toISOString();
+        for (const b of state.bets) {
+          if (b.status === 'pending') {
+            count += 1;
+            const won = computeFastWin(b.id, b.pick, b.amount);
+            const payout = won ? Number((b.amount * (b.odds || 1.95)).toFixed(2)) : 0;
+            state.balance = Number(((Number(state.balance) || 0) + payout).toFixed(2));
+            b.status = 'settled';
+            b.won = won;
+            b.payout = payout;
+            b.drawSummary = won ? `命中「${b.pick}」` : `未中「${b.pick}」`;
+            b.settledAt = nowIso;
+            b.updatedAt = nowIso;
+          }
+        }
+        persistLocalAndNotify({ pushCloud: true, broadcast: true });
+        showToast(`已结算 ${count} 笔待结注单`);
+      };
+
+      function computeFastWin(seed, pick, amount) {
+        const s = `${seed}_${pick}_${amount}_${Date.now() % 97}`;
+        let h = 0;
+        for (let i = 0; i < s.length; i++) {
+          h = (h * 31 + s.charCodeAt(i)) >>> 0;
+        }
+        return h % 100 < 48;
+      }
+
+      // 跨设备同步码与链接（Supabase 未就绪或跨设备切换时可直接用）
+      function exportCodeStr() {
+        const json = JSON.stringify({
+          syncKey,
+          balance: state.balance,
+          walletBindings: state.walletBindings.slice(0, 100),
+          bets: state.bets.slice(0, 200),
+          tgConfig: state.tgConfig,
+          updatedAt: state.updatedAt,
+        });
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      window.onExportCode = function () {
+        document.getElementById('syncCodeBox').value = exportCodeStr();
+        showToast('已生成跨设备同步码');
+      };
+
+      window.onImportCode = function () {
+        const raw = (document.getElementById('syncCodeBox').value || '').trim().replace(/^#?sync=/, '');
+        if (!raw) {
+          showToast('请先粘贴同步码');
+          return;
+        }
+        try {
+          let b64 = raw.replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const parsed = JSON.parse(new TextDecoder().decode(bytes));
+          if (parsed.syncKey) {
+            syncKey = String(parsed.syncKey);
+            localStorage.setItem(SYNC_KEY_STORAGE, syncKey);
+            document.getElementById('syncKeyInput').value = syncKey;
+          }
+          mergeRemoteOrPeerState({
+            ...parsed,
+            updatedAt: new Date().toISOString(),
+          });
+          persistLocalAndNotify({ pushCloud: true, broadcast: true });
+          showToast('跨设备数据已导入');
+        } catch (_) {
+          showToast('同步码无效，请检查内容');
+        }
+      };
+
+      window.onCopySyncUrl = function () {
+        const base = window.location.href.split('#')[0].split('?')[0];
+        const url = `${base}?sync_key=${encodeURIComponent(syncKey)}#sync=${exportCodeStr()}`;
+        document.getElementById('syncCodeBox').value = url;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(() => showToast('已复制跨设备链接')).catch(() => showToast('已生成链接，请手动复制'));
+        } else {
+          showToast('已生成链接，请手动复制');
+        }
+      };
+
+      window.onApplySyncKey = function () {
+        const nextKey = (document.getElementById('syncKeyInput').value || '').trim();
+        if (!nextKey) {
+          showToast('请输入同步 Key');
+          return;
+        }
+        syncKey = nextKey;
+        localStorage.setItem(SYNC_KEY_STORAGE, syncKey);
+        document.getElementById('syncKeyDisplay').textContent = syncKey;
+        pullFromCloud();
+        subscribeRealtime();
+        showToast(`已切换同步通道：${syncKey}`);
+      };
+
+      window.onManualCloudSync = function () {
+        pullFromCloud();
+        scheduleCloudPush();
+        showToast('正在同步云端状态');
+      };
+
+      // TG 非阻塞播报
+      function sendTgFast(text) {
+        const cfg = window.ADMIN_TG_CONFIG || state.tgConfig || {};
+        const token = String(cfg.botToken || cfg.bot_token || '').trim();
+        const chatId = String(cfg.chatId || cfg.chat_id || '').trim();
+        if (!token || !chatId) return;
+
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+
+        fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text,
+            disable_web_page_preview: true,
+          }),
+          keepalive: true,
+          signal: ctrl ? ctrl.signal : undefined,
+        })
+          .catch(() => {})
+          .finally(() => {
+            if (timer) clearTimeout(timer);
+          });
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.display = 'block';
+        clearTimeout(window.__toastT);
+        window.__toastT = setTimeout(() => {
+          el.style.display = 'none';
+        }, 2400);
+      }
+
+      function renderUI() {
+        document.getElementById('syncKeyDisplay').textContent = syncKey;
+        document.getElementById('balanceDisplay').textContent = (Number(state.balance) || 0).toFixed(2);
+
+        const bindEl = document.getElementById('bindListEl');
+        bindEl.innerHTML = state.walletBindings.length
+          ? state.walletBindings
+              .map(
+                (b) => `
+              <div class="item">
+                <div>
+                  <strong>${escapeHtml(b.address)}</strong>
+                  <span class="badge">${escapeHtml(b.chain || 'CHAIN')}</span>
+                  ${b.userNote ? `<span class="status-pill">· ${escapeHtml(b.userNote)}</span>` : ''}
+                </div>
+                <span class="status-pill">状态: ${escapeHtml(b.status || 'pending')} · ${new Date(b.createdAt).toLocaleTimeString()}</span>
+              </div>`
+              )
+              .join('')
+          : '暂无绑定记录';
+
+        const betEl = document.getElementById('betListEl');
+        betEl.innerHTML = state.bets.length
+          ? state.bets
+              .map(
+                (t) => `
+              <div class="item">
+                <div>
+                  <strong>[${escapeHtml(t.round)}]</strong> 选「${escapeHtml(t.pick)}」
+                  金额 <strong>${Number(t.amount).toFixed(2)}</strong> @ ${t.odds}
+                  <span class="badge ${t.won ? 'won' : 'lost'}">${t.won ? `已结算·中奖 +${Number(t.payout).toFixed(2)}` : '已结算·未中奖'}</span>
+                </div>
+                <span class="status-pill">余额后: ${new Date(t.settledAt || t.createdAt).toLocaleTimeString()}</span>
+              </div>`
+              )
+              .join('')
+          : '暂无投注记录';
+      }
+
+      function escapeHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // 启动时检查 URL #sync= 码
+      (function checkHashOnBoot() {
+        try {
+          if (window.location.hash && window.location.hash.includes('sync=')) {
+            const m = window.location.hash.match(/sync=([A-Za-z0-9\-_]+)/);
+            if (m && m[1]) {
+              document.getElementById('syncCodeBox').value = m[1];
+              window.onImportCode();
+              history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+          }
+        } catch (_) {}
+      })();
+
+      document.getElementById('syncKeyInput').value = syncKey;
+      renderUI();
+      pullFromCloud();
+      subscribeRealtime();
+    })();
+  </script>
+</body>
+</html>
